@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "lJ25ht8g1qWHyZqQUikoh"
+uri = "file://artifacts/fantasy-chat/assets/images/icon.png"
+type = "image"
+title = "fantasy chat app icon"
