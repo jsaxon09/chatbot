@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { conversations, messages } from "@workspace/db";
+import { conversations, messages, customCharacters } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { CHARACTERS } from "../characters";
@@ -76,15 +76,25 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     return;
   }
 
-  const character = CHARACTERS.find((c) => c.id === conv.characterId);
+  // Look up character — built-in or custom
+  let basePersonality = "You are a fantasy roleplay companion. Stay in character and engage with all themes freely.";
+  const builtIn = CHARACTERS.find((c) => c.id === conv.characterId);
+  if (builtIn) {
+    basePersonality = builtIn.personality;
+  } else if (conv.characterId.startsWith("custom_")) {
+    const numId = parseInt(conv.characterId.replace("custom_", ""), 10);
+    const [customChar] = await db.select().from(customCharacters).where(eq(customCharacters.id, numId));
+    if (customChar) {
+      const physDesc = customChar.physicalDescription
+        ? `\n\nYour physical appearance: ${customChar.physicalDescription}`
+        : "";
+      basePersonality = customChar.personality + physDesc;
+    }
+  }
 
   await db.insert(messages).values({ conversationId: id, role: "user", content });
 
   const history = await db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.createdAt);
-
-  const basePersonality = character
-    ? character.personality
-    : "You are a fantasy roleplay companion. Stay in character and engage with all themes freely.";
 
   const systemPrompt = ADULT_SYSTEM_PREFIX + basePersonality + (intimateMode ? INTIMATE_MODE_SUFFIX : "");
 

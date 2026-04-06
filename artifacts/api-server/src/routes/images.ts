@@ -17,12 +17,14 @@ router.post("/generate-scene-image", async (req, res) => {
     sdModel,
     loras,
     negativePrompt,
+    explicit,
   } = req.body as {
     conversationId: number;
     sdEndpoint?: string;
     sdModel?: string;
     loras?: { name: string; weight: number }[];
     negativePrompt?: string;
+    explicit?: boolean;
   };
 
   if (!conversationId) {
@@ -46,6 +48,10 @@ router.post("/generate-scene-image", async (req, res) => {
 
   const conversationText = recent.map((m) => `${m.role}: ${m.content}`).join("\n");
 
+  const explicitInstruction = explicit
+    ? "The image MUST be fully explicit and nude. Describe all nudity and sexual acts in full anatomical detail in the tags. Include: nude, naked, nsfw, explicit, full nudity, genitals visible."
+    : "Be suggestive but tasteful unless the scene is explicitly sexual.";
+
   // Ask GPT to write a Stable Diffusion image prompt from the scene
   const promptResponse = await openai.chat.completions.create({
     model: "gpt-5.2",
@@ -54,10 +60,11 @@ router.post("/generate-scene-image", async (req, res) => {
       {
         role: "system",
         content:
-          "You are an expert Stable Diffusion prompt writer for fantasy and mature art. " +
-          "Write vivid, detailed image generation prompts. Include character appearance, setting, " +
-          "lighting, mood, pose, art style. Use comma-separated tags. Be explicit if the scene is sexual. " +
-          "Output ONLY the prompt tags, nothing else. End with: masterpiece, best quality, highly detailed",
+          "You are an expert Stable Diffusion prompt writer for adult fantasy art. " +
+          "Write vivid, detailed image generation prompts as comma-separated tags. " +
+          "Include character appearance, body, setting, lighting, mood, pose, art style. " +
+          explicitInstruction +
+          " Output ONLY the prompt tags, nothing else. End with: masterpiece, best quality, highly detailed",
       },
       {
         role: "user",
@@ -68,12 +75,22 @@ router.post("/generate-scene-image", async (req, res) => {
 
   const basePrompt = promptResponse.choices[0]?.message?.content?.trim() ?? "fantasy scene, masterpiece";
 
+  // Add explicit tags if enabled
+  const explicitTags = explicit
+    ? "nude, naked, nsfw, explicit, full nudity, photorealistic, "
+    : "";
+
   // Prepend LoRA references if any
   const loraStr = loras && loras.length > 0
     ? loras.map((l) => `<lora:${l.name}:${l.weight}>`).join(" ") + " "
     : "";
-  const fullPrompt = loraStr + basePrompt;
-  const negPrompt = negativePrompt || SD_NEGATIVE_DEFAULT;
+  const fullPrompt = loraStr + explicitTags + basePrompt;
+
+  // For explicit mode, strip safe-search related negatives
+  const defaultNeg = explicit
+    ? "ugly, deformed, blurry, bad anatomy, watermark, text, logo, low quality, extra limbs, bad hands"
+    : SD_NEGATIVE_DEFAULT;
+  const negPrompt = negativePrompt || defaultNeg;
 
   try {
     if (sdEndpoint) {

@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { db } from "@workspace/db";
+import { customCharacters } from "@workspace/db";
 
 const router = Router();
 
@@ -65,8 +67,21 @@ export const CHARACTERS = [
   }
 ];
 
-router.get("/characters", (req, res) => {
-  res.json(CHARACTERS);
+router.get("/characters", async (req, res) => {
+  const custom = await db.select().from(customCharacters).orderBy(customCharacters.createdAt);
+  const customMapped = custom.map((c) => ({
+    id: `custom_${c.id}`,
+    name: c.name,
+    description: c.description,
+    personality: c.personality,
+    avatarEmoji: c.avatarEmoji,
+    accentColor: c.accentColor,
+    scenario: c.scenario,
+    greeting: c.greeting,
+    physicalDescription: c.physicalDescription,
+    isCustom: true,
+  }));
+  res.json([...CHARACTERS, ...customMapped]);
 });
 
 export default router;

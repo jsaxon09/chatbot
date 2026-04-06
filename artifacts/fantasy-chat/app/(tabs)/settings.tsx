@@ -26,6 +26,7 @@ export default function SettingsScreen() {
   const [negativePrompt, setNegativePrompt] = useState(settings.negativePrompt);
   const [loras, setLoras] = useState<LoRA[]>(settings.loras.length > 0 ? settings.loras : [{ name: "", weight: 0.8 }]);
   const [intimateMode, setIntimateMode] = useState(settings.intimateMode);
+  const [explicitImages, setExplicitImages] = useState(settings.explicitImages);
   const [saved, setSaved] = useState(false);
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
@@ -38,6 +39,7 @@ export default function SettingsScreen() {
       negativePrompt: negativePrompt.trim(),
       loras: cleanedLoras,
       intimateMode,
+      explicitImages,
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);

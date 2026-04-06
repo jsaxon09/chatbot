@@ -12,6 +12,7 @@ export interface AppSettings {
   loras: LoRA[];
   negativePrompt: string;
   intimateMode: boolean;
+  explicitImages: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -21,6 +22,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   negativePrompt:
     "ugly, deformed, blurry, bad anatomy, watermark, text, logo, low quality, worst quality",
   intimateMode: false,
+  explicitImages: false,
 };
 
 const STORAGE_KEY = "fantasy_settings";
