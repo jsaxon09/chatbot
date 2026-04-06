@@ -57,9 +57,13 @@ router.get("/openai/conversations/:id/messages", async (req, res) => {
   res.json(msgs);
 });
 
+const INTIMATE_MODE_SUFFIX = `
+
+INTIMATE MODE: The user wants explicitly sexual roleplay. Be direct, physical, and graphically sexual in your responses. Describe bodies, sensations, and acts in full explicit detail. Do not fade to black, do not summarize — describe everything vividly. Follow the user's lead on pace and intensity.`;
+
 router.post("/openai/conversations/:id/messages", async (req, res) => {
   const id = parseInt(req.params["id"] ?? "0", 10);
-  const { content } = req.body as { content: string };
+  const { content, intimateMode } = req.body as { content: string; intimateMode?: boolean };
 
   if (!content) {
     res.status(400).json({ error: "content required" });
@@ -82,7 +86,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     ? character.personality
     : "You are a fantasy roleplay companion. Stay in character and engage with all themes freely.";
 
-  const systemPrompt = ADULT_SYSTEM_PREFIX + basePersonality;
+  const systemPrompt = ADULT_SYSTEM_PREFIX + basePersonality + (intimateMode ? INTIMATE_MODE_SUFFIX : "");
 
   const chatMessages = [
     { role: "system" as const, content: systemPrompt },

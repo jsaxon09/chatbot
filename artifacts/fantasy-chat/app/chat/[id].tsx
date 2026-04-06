@@ -19,15 +19,18 @@ import { fetch } from "expo/fetch";
 import { useColors } from "@/hooks/useColors";
 import { MessageBubble } from "@/components/MessageBubble";
 import { TypingIndicator } from "@/components/TypingIndicator";
+import { SceneImageModal } from "@/components/SceneImageModal";
 import { useConversations } from "@/contexts/ConversationContext";
+import { useSettings } from "@/contexts/SettingsContext";
 import { getApiUrl } from "@/lib/query-client";
 
 const CHARACTERS: Record<string, { name: string; avatarEmoji: string; accentColor: string; greeting: string }> = {
   elara: { name: "Elara Nightwhisper", avatarEmoji: "🧝", accentColor: "#7B5FA6", greeting: "Ah, a visitor after so long... The forest rarely lets mortals find this tower unless they carry purpose in their hearts. Come in, come in. What secrets do you seek, young one?" },
   kael: { name: "Kael Stormborn", avatarEmoji: "⚔️", accentColor: "#C0392B", greeting: "Sit down, traveler. I don't bite — unless you give me reason to. What brings you to the edge of the Ironfall? War's finished here, but the roads aren't safe yet." },
   seraphina: { name: "Seraphina Dawn", avatarEmoji: "👼", accentColor: "#E8A87C", greeting: "You can see me... most mortals look right through me, as if I'm just a trick of light. That's rare. Please, sit with me a while. The stars are bright tonight, and I find their constancy... comforting." },
-  riven: { name: "Riven the Shadow", avatarEmoji: "🗡️", accentColor: "#2C3E50", greeting: "Well, well. Either you followed me on purpose, or you're the unluckiest person in the city tonight. I'm going to assume the first — people who wander into alleys like this usually want something. So what is it?" },
+  riven: { name: "Riven the Shadow", avatarEmoji: "🗡️", accentColor: "#7F8C8D", greeting: "Well, well. Either you followed me on purpose, or you're the unluckiest person in the city tonight. I'm going to assume the first — people who wander into alleys like this usually want something. So what is it?" },
   lyra: { name: "Lyra Moonweaver", avatarEmoji: "🔮", accentColor: "#1ABC9C", greeting: "I knew you would come today. I've seen this moment for three moons... You have questions, yes — but perhaps not the questions you think you have. Speak. I will tell you what the mists allow." },
+  luna: { name: "Luna", avatarEmoji: "💋", accentColor: "#E91E8C", greeting: "Hey you... I've been thinking about you all day. Come here — what are we getting into tonight? 😘" },
 };
 
 interface Message {
@@ -47,6 +50,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { id, characterId, isNew } = useLocalSearchParams<{ id: string; characterId: string; isNew?: string }>();
   const { addConversation } = useConversations();
+  const { settings } = useSettings();
 
   const char = CHARACTERS[characterId ?? "elara"] ?? CHARACTERS["elara"]!;
   const convId = parseInt(id ?? "0", 10);
@@ -57,6 +61,13 @@ export default function ChatScreen() {
   const [showTyping, setShowTyping] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const inputRef = useRef<TextInput>(null);
+
+  // Image generation state
+  const [imageModalVisible, setImageModalVisible] = useState(false);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageBase64, setImageBase64] = useState<string | undefined>();
+  const [imagePrompt, setImagePrompt] = useState<string | undefined>();
+  const [imageError, setImageError] = useState<string | undefined>();
 
   useEffect(() => {
     const init = async () => {
@@ -91,8 +102,6 @@ export default function ChatScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
 
-    const currentMessages = [...messages];
-
     setMessages((prev) => [...prev, { id: genId(), role: "user", content: text }]);
     setIsStreaming(true);
     setShowTyping(true);
@@ -107,7 +116,7 @@ export default function ChatScreen() {
       const response = await fetch(`${base}api/openai/conversations/${convId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ content: text }),
+        body: JSON.stringify({ content: text, intimateMode: settings.intimateMode }),
       });
 
       if (!response.ok) throw new Error("Failed");
@@ -169,6 +178,46 @@ export default function ChatScreen() {
     }
   };
 
+  const generateSceneImage = async () => {
+    setImageBase64(undefined);
+    setImagePrompt(undefined);
+    setImageError(undefined);
+    setImageLoading(true);
+    setImageModalVisible(true);
+
+    if (Platform.OS !== "web") {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    try {
+      const base = getApiUrl();
+      const res = await fetch(`${base}api/generate-scene-image`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: convId,
+          sdEndpoint: settings.sdEndpoint || undefined,
+          sdModel: settings.sdModel || undefined,
+          loras: settings.loras.filter((l) => l.name.trim()),
+          negativePrompt: settings.negativePrompt || undefined,
+        }),
+      });
+
+      const data = await res.json() as { imageBase64?: string; prompt?: string; error?: string };
+
+      if (!res.ok || data.error) {
+        setImageError(data.error ?? "Image generation failed");
+      } else {
+        setImageBase64(data.imageBase64);
+        setImagePrompt(data.prompt);
+      }
+    } catch (e) {
+      setImageError("Could not connect to image service");
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
   const reversed = [...messages].reverse();
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : insets.bottom;
@@ -187,13 +236,24 @@ export default function ChatScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Feather name="arrow-left" size={22} color={colors.foreground} />
         </Pressable>
-        <View style={[styles.headerCenter]}>
+        <View style={styles.headerCenter}>
           <View style={[styles.headerAvatar, { backgroundColor: char.accentColor + "22" }]}>
             <Text style={{ fontSize: 22 }}>{char.avatarEmoji}</Text>
           </View>
-          <Text style={[styles.headerName, { color: colors.foreground }]}>{char.name}</Text>
+          <View>
+            <Text style={[styles.headerName, { color: colors.foreground }]}>{char.name}</Text>
+            {settings.intimateMode && (
+              <Text style={[styles.intimateBadge, { color: "#E91E8C" }]}>Intimate Mode</Text>
+            )}
+          </View>
         </View>
-        <View style={{ width: 22 }} />
+        <Pressable
+          onPress={() => { void generateSceneImage(); }}
+          hitSlop={12}
+          style={[styles.imageBtn, { backgroundColor: char.accentColor + "22" }]}
+        >
+          <Feather name="image" size={18} color={char.accentColor} />
+        </Pressable>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
@@ -243,6 +303,17 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <SceneImageModal
+        visible={imageModalVisible}
+        loading={imageLoading}
+        imageBase64={imageBase64}
+        prompt={imagePrompt}
+        error={imageError}
+        accentColor={char.accentColor}
+        onClose={() => setImageModalVisible(false)}
+        onRegenerate={() => { void generateSceneImage(); }}
+      />
     </View>
   );
 }
@@ -263,6 +334,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    flex: 1,
+    justifyContent: "center",
   },
   headerAvatar: {
     width: 38,
@@ -275,6 +348,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
+  },
+  intimateBadge: {
+    fontSize: 10,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  imageBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
   },
   loadingContainer: {
     flex: 1,
